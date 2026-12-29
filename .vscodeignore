@@ -1,0 +1,11 @@
+.github/**
+.gitignore
+.gitattributes
+CLAUDE.md
+package-lock.json
+node_modules/**
+sandbox/**
+scripts/**
+src/**
+test/**
+*.vsix

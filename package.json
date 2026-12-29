@@ -1,0 +1,126 @@
+{
+  "name": "marp-csl-citations",
+  "displayName": "Marp CSL Citations",
+  "description": "Marpのスライドで [@citekey] をCSLで整形してプレビューし、参考文献スライドを作る",
+  "version": "0.3.0",
+  "publisher": "csl-ja-mixed",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "extensionDependencies": [
+    "marp-team.marp-vscode"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "commands": [
+      {
+        "command": "marpCitations.updateBibliography",
+        "title": "参考文献スライドを更新",
+        "category": "Marp引用"
+      },
+      {
+        "command": "marpCitations.createCited",
+        "title": "書き出し用のマークダウンファイルを作成する",
+        "category": "Marp引用"
+      },
+      {
+        "command": "marpCitations.refreshReferences",
+        "title": "文献データをZoteroから取り直す",
+        "category": "Marp引用"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "marpCitations.updateBibliography",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "marpCitations.createCited",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "marpCitations.refreshReferences",
+          "when": "editorLangId == markdown"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Marp CSL Citations",
+      "properties": {
+        "marpCitations.style": {
+          "type": "string",
+          "default": "ja-first",
+          "scope": "resource",
+          "description": "原稿に csl: の指定がないときのスタイル。ja-first（和文が先）、western-first（欧文が先）、または .csl のファイル"
+        },
+        "marpCitations.references": {
+          "type": "string",
+          "default": "references.json",
+          "scope": "resource",
+          "description": "文献データ（CSL JSON）のファイル。相対パスは原稿のフォルダーから"
+        },
+        "marpCitations.zoteroUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:23119/better-bibtex/json-rpc",
+          "scope": "machine",
+          "description": "Better BibTeXの接続先"
+        },
+        "marpCitations.headingJa": {
+          "type": "string",
+          "default": "和文文献",
+          "scope": "resource",
+          "description": "和文の目録の見出し"
+        },
+        "marpCitations.headingWestern": {
+          "type": "string",
+          "default": "欧文文献",
+          "scope": "resource",
+          "description": "欧文の目録の見出し"
+        },
+        "marpCitations.headingAll": {
+          "type": "string",
+          "default": "参考文献",
+          "scope": "resource",
+          "description": "和文と欧文を分けない目録の見出し（番号方式など）"
+        },
+        "marpCitations.itemsPerSlide": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "scope": "resource",
+          "description": "1枚あたりの件数。0なら実際の高さを測って自動で分割"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.cjs",
+    "package": "npm run build && vsce package --allow-missing-repository --no-dependencies --no-rewrite-relative-links"
+  },
+  "devDependencies": {
+    "@marp-team/marp-core": "^4.4.0",
+    "citeproc": "^2.4.63",
+    "esbuild": "^0.25.0",
+    "js-yaml": "^4.1.0",
+    "@vscode/vsce": "^3.0.0"
+  },
+  "author": "Shigeru Kobayashi"
+}
