@@ -3,7 +3,7 @@ const { Marp } = require('@marp-team/marp-core')
 const core = require('../src/core'); const A = (f) => fs.readFileSync(path.join(__dirname, '../assets', f), 'utf8')
 const S = (n) => fs.readFileSync(path.join(__dirname, 'fixtures/styles', `${n}.csl`), 'utf8')
 const items = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/refs.json'), 'utf8'))
-const make = (s = 'ja-first', it = items) => core.createFormatter({ items: it, style: A(`chicago-author-date-ja-mixed-${s}.csl`), locales: { ja: A('locales-ja-JP.xml'), en: A('locales-en-US.xml') } })
+const make = (s = 'ja-first', it = items) => core.createFormatter({ items: it, style: S(`chicago-author-date-ja-mixed-${s}`), locales: { ja: A('locales-ja-JP.xml'), en: A('locales-en-US.xml') } })
 const f = make()
 const one = (s) => core.resolveSource(s, f).text
 test('ダイアログの出力形式', () => {
@@ -60,17 +60,48 @@ test('URLの直後の全角文字をリンクに含めない', () => {
   const h = new Marp().render(`- ${core.toMarkdown('X https://e.com/a_b_c。［https://e.com/x］ https://e.com/y.')}`).html
   for (const u of ['a_b_c', 'x', 'y']) assert.ok(h.includes(`href="https://e.com/${u}"`), u)
 })
-test('入力の注意', () => {
-  assert.equal(core.itemWarnings({ language: 'ja', title: 'あ', author: [{ family: '青木' }] }).length, 1)
-  assert.equal(core.itemWarnings({ language: '日本語', title: '架空', author: [{ family: 'アルバ' }] }).length, 1)
-  assert.equal(core.itemWarnings(items[0]).length, 0)
+const info = (n) => core.styleInfo(S(n))
+const [CH, WE, APA, NOTE] = ['chicago-author-date-ja-mixed-ja-first', 'chicago-author-date-ja-mixed-western-first', 'apa-ja-mixed', 'chicago-notes-bibliography-ja-mixed-ja-first']
+test('スタイルの種類', () => {
+  assert.deepEqual([CH, WE, NOTE, APA, 'apa', 'ieee'].map((n) => info(n).split), [true, true, true, false, false, false])
+  assert.deepEqual([CH, APA, 'apa'].map((n) => info(n).latin), [false, true, false])
+  assert.match(info(APA).updated, /^\d{4}-\d\d-\d\d$/); assert.ok(info(NOTE).note); assert.ok(!info(CH).note)
 })
-
-test('name-kana を読みに使う', () => {
-  const bk = (id, family, given, note) => ({ id, type: 'book', language: 'ja', title: id, author: [{ family, given }], note, issued: { 'date-parts': [['2022']] } })
-  const it = [bk('f', '藤山', '花子', 'name-kana: ふじやま, はなこ'), bk('h', '平田', '次郎', 'name-kana: ひらた, じろう'), bk('y', '米山', '桃', 'Annote: よねやま もも'), bk('a', 'アルバ', '，マリア')]
-  assert.deepEqual(make('ja-first', it).format([it.map((i) => ({ id: i.id }))]).entries.map((e) => e.id), ['a', 'h', 'f', 'y'])
-  assert.equal(core.itemWarnings(it[0]).length, 0)
+test('スタイルの場所', () => {
+  const at = { dir: path.resolve('/deck'), stylesDir: path.resolve('/z/styles') }
+  assert.deepEqual(core.locateStyle(APA, at), { file: path.resolve('/z/styles/apa-ja-mixed.csl'), local: false })
+  assert.deepEqual(core.locateStyle('apa-ja-mixed.csl', at), core.locateStyle(APA, at))
+  assert.deepEqual(core.locateStyle('./apa-ja-mixed.csl', at), { file: path.resolve('/deck/apa-ja-mixed.csl'), local: true })
+  assert.deepEqual(core.locateStyle('../styles/x', at), { file: path.resolve('/styles/x.csl'), local: true })
+  assert.throws(() => core.locateStyle('styles/apa.csl', at), /\.\//)
+})
+test('入力の注意', () => {
+  const w = (style, item) => core.itemWarnings({ title: '架空', ...item }, info(style)).length
+  const kanji = { language: 'ja', author: [{ family: '青木', given: '花子' }] }; const kana = { language: 'jpn', author: [{ family: 'アルバ', given: 'マリア' }] }
+  assert.equal(w(CH, kanji), 1); assert.equal(w(CH, { ...kanji, note: 'name-kana: あおき はなこ' }), 0)
+  assert.equal(w(APA, kanji), 1); assert.equal(w(APA, { ...kanji, note: 'name-kana: あおき はなこ' }), 1); assert.equal(w(APA, { ...kanji, note: 'name-latin: Aoki, Hanako' }), 0)
+  assert.equal(w('ieee', kanji), 0)
+  assert.equal(w(CH, kana), 1); assert.equal(w(CH, { ...kana, note: 'name-kana: アルバ，マリア' }), 0); assert.equal(w(CH, { ...kana, language: 'ja' }), 1)
+  assert.equal(w(CH, { ...kana, language: 'ja', author: [{ family: 'アルバ', given: '，マリア' }] }), 0)
+  assert.equal(w(APA, { ...kana, note: 'name-apa: アルバ, M.', 'original-author': [{ family: 'Alba' }] }), 0)
+  for (const l of ['日本語', '', 'jpn-JP']) assert.equal(w(CH, { ...kanji, language: l }), 1)
+  for (const i of items) for (const s of [CH, WE, APA]) if (/^(alba|aoki|yamada|doe|roe)/.test(i.id)) assert.deepEqual(core.itemWarnings(i, info(s)), [])
+})
+test('jpn の文献を和文として扱い、読みで並べる', () => {
+  const T = { ja: 'J', western: 'W', all: 'A' }
+  const all = [items.map((i) => ({ id: i.id }))]
+  const g = (s) => core.groupEntries(make(s).format(all).entries, T, info(`chicago-author-date-ja-mixed-${s}`).split)
+  assert.deepEqual(g('ja-first').map((x) => x.title), ['J', 'W']); assert.deepEqual(g('western-first').map((x) => x.title), ['W', 'J'])
+  assert.deepEqual(make().format(all).entries.map((e) => e.id).slice(0, 2), ['aoki2020', 'alba2021'])
+  assert.match(make().format(all).entries[1].md, /^アルバ，マリア　（2018）2021　『架空の庭』/)
+})
+test('APA', () => {
+  const f3 = core.createFormatter({ items, style: S(APA), locales: { ja: A('locales-ja-JP.xml'), en: A('locales-en-US.xml') } })
+  const src = '[@alba2021, {p. 45}] [@aoki2020; @doe2023]'
+  assert.equal(core.resolveSource(src, f3).text, '(Alba, 2018 山田・佐藤訳 2021, p. 45) (青木, 2020; Doe, 2023)')
+  const { entries } = f3.format(core.sourceCitations(src).map((c) => c.items))
+  assert.deepEqual(entries.map((e) => e.id), ['alba2021', 'aoki2020', 'doe2023'])
+  assert.deepEqual(core.groupEntries(entries.slice(1), { ja: 'J', western: 'W', all: 'A' }, info(APA).split).map((x) => x.title), ['A'])
 })
 test('整形済みの原稿の印', () => {
   for (const src of [deck, deck.replace(/\n/g, '\r\n')]) {
@@ -90,7 +121,7 @@ test('番号・上付き・混在するスタイル', () => {
     const h2 = m.markdown.renderer.render(m.markdown.parse(out, {}), m.markdown.options, {})
     assert.equal(h1, h2)
   }
-  assert.ok(core.styleInfo(S('ieee')).numeric); assert.ok(core.styleInfo('<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0"><citation/></style>').note)
+  assert.ok(core.styleInfo('<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0"><citation/></style>').note)
   const e = [{ ja: true, md: '1' }, { ja: false, md: '2' }, { ja: true, md: '3' }]; const T = { ja: 'J', western: 'W', all: 'A' }
-  assert.deepEqual(core.groupEntries(e, T).map((x) => x.title), ['A']); assert.deepEqual(core.groupEntries(e.slice(0, 2), T).map((x) => x.title), ['J', 'W']); assert.deepEqual(core.groupEntries(e.slice(0, 2), T, true).map((x) => x.title), ['A'])
+  assert.deepEqual(core.groupEntries(e, T).map((x) => x.title), ['A']); assert.deepEqual(core.groupEntries(e.slice(0, 2), T).map((x) => x.title), ['J', 'W']); assert.deepEqual(core.groupEntries(e.slice(0, 2), T, false).map((x) => x.title), ['A'])
 })

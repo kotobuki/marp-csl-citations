@@ -1,6 +1,6 @@
 # Marp CSL Citations
 
-VS CodeでMarpのスライドを書くとき、`[@citekey]` の引用をCSLスタイルで整形してプレビューに表示し、参考文献スライドを自動で作る機能拡張です。和文と欧文が混在する文献目録のためのCSLスタイル（Chicago 18著者年方式・和欧混在）を同梱しています。
+VS CodeでMarpのスライドを書くとき、`[@citekey]` の引用をCSLスタイルで整形してプレビューに表示し、参考文献スライドを自動で作る機能拡張です。スタイルは、Zoteroに入れたものを使います。和文と欧文が混在する文献目録のための[和欧混在スタイル集](https://github.com/kotobuki/csl-ja-mixed)のうち、シカゴ著者年方式とAPA 7に対応しています。
 
 このREADMEの文献は架空のものです。
 
@@ -8,6 +8,7 @@ VS CodeでMarpのスライドを書くとき、`[@citekey]` の引用をCSLス�
 
 - VS Code 1.101以降と、機能拡張 [Marp for VS Code](https://marketplace.visualstudio.com/items?itemName=marp-team.marp-vscode)
 - Zoteroと [Better BibTeX](https://retorque.re/zotero-better-bibtex/)
+- Zoteroに入れた[和欧混在スタイル集](https://github.com/kotobuki/csl-ja-mixed/releases/latest)のスタイル。`.csl` ファイルをダウンロードし、Zoteroの「設定」→「引用」で追加します。**この機能拡張にスタイルは含まれていません**
 - 文献を選んで入力する機能拡張 [Citation Picker for Zotero](https://marketplace.visualstudio.com/items?itemName=mblode.zotero)。`settings.json` に次の設定を加えます
 
 ```json
@@ -41,20 +42,31 @@ VS CodeでMarpのスライドを書くとき、`[@citekey]` の引用をCSLス�
 ```yaml
 ---
 marp: true
-csl: western-first
+csl: apa-ja-mixed
 ---
 ```
 
-| 指定 | 使われるスタイル |
+| 書き方 | 使われるスタイル |
 |---|---|
-| `ja-first` | 同梱のスタイル（和文が先） |
-| `western-first` | 同梱のスタイル（欧文が先） |
-| `ieee`、`styles/apa.csl` など | `.csl` のファイル。原稿のフォルダー、ワークスペースのフォルダー、Zoteroに入れたスタイル（`~/Zotero/styles`）の順に探す。`.csl` は省ける |
+| `apa-ja-mixed` | **基本の書き方。** Zoteroに入れたスタイル（`~/Zotero/styles` の `apa-ja-mixed.csl`） |
+| `./apa-ja-mixed.csl` | 原稿と同じフォルダーのファイル。過去の講義の書式を変えたくないときなど、版を固定する場合に使う |
 
-- 指定がなければ、設定の `marpCitations.style` を使います。
-- 番号方式のスタイルと、和文と欧文が混ざって並ぶスタイルでは、目録の見出しは「参考文献」の1つになります。
-- スタイルを変えたら、参考文献スライドを更新してください。
-- 脚注方式のスタイルには対応していません。
+和欧混在スタイル集では、次の名前を使えます。
+
+| 名前 | 方式 | 目録の並び |
+|---|---|---|
+| `chicago-author-date-ja-mixed-ja-first` | シカゴ著者年方式 | 和文が先 |
+| `chicago-author-date-ja-mixed-western-first` | シカゴ著者年方式 | 欧文が先 |
+| `apa-ja-mixed` | APA 7 | 和文と欧文を混ぜてアルファベット順 |
+
+- 指定がなければ、設定の `marpCitations.style`（初期値は `chicago-author-date-ja-mixed-ja-first`）を使います。
+- 使っているスタイルの名前、場所、更新日は、ステータスバーに出ます。マウスを重ねると、ファイルの場所も分かります。
+- 名前だけを書いたときは、原稿のフォルダーに同じ名前のファイルがあっても使いません。
+- Zoteroのデータの保存場所を変えている場合は、設定の `marpCitations.zoteroStyles` に、その中の `styles` フォルダーを指定してください。
+- ほかの著者年方式や番号方式のスタイルも使えます。
+- 目録の見出しは、シカゴ著者年方式では「和文文献」と「欧文文献」に分かれ、それ以外では「参考文献」の1つになります。
+- スタイルを変えたり更新したりしたら、参考文献スライドを更新してください。
+- 注方式（脚注方式）のスタイルには対応していません。
 
 ## Zoteroでの変更を反映する
 
@@ -62,7 +74,8 @@ csl: western-first
 
 - 「参考文献スライドを更新」と「書き出し用のマークダウンファイルを作成する」は、その原稿で引用した文献を、毎回Zoteroから取り直します。
 - 「文献データをZoteroから取り直す」は、`references.json` の全件を取り直します。ほかの原稿の目録が古くなった場合は、そのファイル名を知らせます。スライドは自動では書き換えないので、それぞれの原稿を開いて「参考文献スライドを更新」を実行してください。
-- Zoteroを起動していないときは、保存済みのデータを使います。
+- Zoteroを起動していないときは、保存済みのデータを使います。まだ取り込んでいない文献だけが、エラーになります。
+- スタイルは `~/Zotero/styles` のファイルを直接読むので、Zoteroを起動していなくても使えます。ステータスバーの「Zotero」は、スタイルの置き場所を示すもので、接続の状態ではありません。
 
 ## 引用の書き方
 
@@ -89,11 +102,16 @@ csl: western-first
 - 元の原稿を直したら、書き出す前に作り直してください。
 - 手直ししてもかまいません。手直しした後で作り直すときは、上書きする前に確認します。
 
-## 和文の並び順
+## 和文の文献の入力
 
-漢字の著者は、Zoteroの「その他（Extra）」欄にある読みで五十音順に並べます。`Annote: ひらた じろう` と `name-kana: ひらた, じろう` のどちらでも使えます。両方あれば `Annote:` を使います。
+Zoteroへの入力は、[和欧混在スタイル集のルール](https://github.com/kotobuki/csl-ja-mixed#入力のルール)に従います。Googleドキュメントなどでも、同じ入力のまま使えます。
 
-`name-kana:` を読みとして扱うのは、この機能拡張だけです。GoogleドキュメントなどでZoteroから直接このスタイルを使うときは、`Annote:` が必要です。
+| 著者 | 言語（Language） | その他（Extra） |
+|---|---|---|
+| 漢字 | `ja` | `name-kana: あおき はなこ` |
+| カナ | `jpn` | `name-kana: アルバ，マリア` |
+
+APAで使う和文の文献には、`name-latin: Aoki, Hanako`（ローマ字の読み）も必要です。訳書の書き方は、上のリンク先を見てください。
 
 ## エラーと警告
 
@@ -102,7 +120,9 @@ csl: western-first
 - 文献データがないキー（プレビューでは ⚠ が付きます）
 - 読み取れない書き方の引用
 - 本文の引用と一致していない参考文献スライド
-- 言語欄が `ja` でない日本語文献、読みのない漢字の著者
+- 見つからない引用スタイル
+- 言語欄が `ja` でも `jpn` でもない日本語文献
+- 並べ替えに必要な読みがない和文の文献、姓と名がつながって出るカナの著者（スタイルに応じて判定）
 
 検出できないのは、Zoteroに登録した書誌そのものの誤りと、ページ番号の誤りです。
 
@@ -110,7 +130,8 @@ csl: western-first
 
 | 設定 | 初期値 | 内容 |
 |---|---|---|
-| `marpCitations.style` | `ja-first` | 原稿に `csl:` がないときのスタイル |
+| `marpCitations.style` | `chicago-author-date-ja-mixed-ja-first` | 原稿に `csl:` がないときのスタイル |
+| `marpCitations.zoteroStyles` | （空） | Zoteroのスタイルのフォルダー。空なら `~/Zotero/styles` |
 | `marpCitations.references` | `references.json` | 文献データのファイル |
 | `marpCitations.headingJa` / `headingWestern` | 和文文献 / 欧文文献 | 目録の見出し |
 | `marpCitations.headingAll` | 参考文献 | 和文と欧文を分けない目録の見出し |
@@ -125,8 +146,8 @@ csl: western-first
 
 ## 動作確認
 
-- 自動テストと、code-server 4.151.0（VS Code 1.151.0）とMarp for VS Code 3.6.1での操作。Zoteroの応答は試験用サーバーで代用しました。
-- 実際のデスクトップ版VS CodeとZoteroでは、0.2.0で、引用の取り込み、目録の作成、`csl:` によるスタイルの切り替え、読みによる並べ替えが動くことを確認しました。0.3.0で変えたのは、コマンドの名前とライセンス表示だけです。
+- 0.4.0は、自動テストと、code-server 4.151.0（VS Code 1.151.0）とMarp for VS Code 3.6.1での操作で確かめました。Zoteroの応答は試験用サーバーで代用しました。
+- 実際のデスクトップ版VS CodeとZoteroでは、0.4.0で、`csl:` がないときのスタイル、APAの引用と目録、言語欄が `jpn` の訳書のAPAでの出力、`./` で指定したファイル、Zoteroを起動していないときの表示を確認しました。
 
 ## 開発
 
@@ -144,13 +165,13 @@ npm run package    # .vsix を作る
 | `src/extension.js` | VS Codeとの接続、コマンド、「問題」パネル |
 | `src/zotero.js` | Better BibTeXからの文献データの取得 |
 | `src/paginate.js` | 目録の高さの測定と分割 |
-| `assets/` | 同梱するCSLスタイルとロケール |
-| `test/` | テストと、架空の文献データ |
+| `assets/` | 同梱するロケール（「第3章」などの語を定めるファイル） |
+| `test/` | テスト、架空の文献データ、テスト用のCSLスタイル |
 
 変更の履歴は [CHANGELOG.md](CHANGELOG.md) にあります。
 
 ## ライセンス
 
-プログラムは [AGPL-3.0-or-later](LICENSE) です。引用エンジンciteproc-jsを含むため、その条件に合わせました。同梱のCSLスタイルとロケールはCC BY-SA 3.0です。詳しくは [NOTICE.md](NOTICE.md) を見てください。
+プログラムは [AGPL-3.0-or-later](LICENSE) です。引用エンジンciteproc-jsを含むため、その条件に合わせました。同梱のロケールはCC BY-SA 3.0です。詳しくは [NOTICE.md](NOTICE.md) を見てください。
 
 プログラム、テスト、このREADMEの作成には、AnthropicのClaudeを使用しました。

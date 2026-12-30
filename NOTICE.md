@@ -10,12 +10,12 @@ AGPL-3.0-or-later。全文は `LICENSE` にあります。
 
 https://creativecommons.org/licenses/by-sa/3.0/
 
-- `assets/chicago-author-date-ja-mixed-*.csl`：Chicago Manual of Style 18th edition (author-date) に和文の書式を加えた非公式の改変版。元の作成者は Andrew Dunning（CSLプロジェクト）、改変は Shigeru Kobayashi。変更点は各ファイルの `summary` にあります
 - `assets/locales-*.xml`：CSLプロジェクトのロケール（無改変）。作成者は各ファイルにあります
 
 次のファイルはテスト用で、`.vsix` には含まれません。
 
-- `test/fixtures/styles/*.csl`：CSLプロジェクトのスタイル（無改変）。作成者は各ファイルにあります
+- `test/fixtures/styles/*-ja-mixed*.csl`：[和欧混在スタイル集](https://github.com/kotobuki/csl-ja-mixed) v0.1.1。CSLプロジェクトのスタイルを Shigeru Kobayashi が改変した非公式版。元の作成者は各ファイルにあります
+- `test/fixtures/styles/` のほかのファイル：CSLプロジェクトのスタイル（無改変）。作成者は各ファイルにあります
 
 ## `.vsix` に含まれるソフトウェア
 

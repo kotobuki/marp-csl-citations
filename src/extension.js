@@ -9,6 +9,8 @@ const { fetchItems } = require('./zotero')
 const { measureHtml } = require('./paginate')
 
 const { workspace, window, commands } = vscode
+const DEFAULT_STYLE = 'chicago-author-date-ja-mixed-ja-first'
+const STYLES_URL = 'https://github.com/kotobuki/csl-ja-mixed/releases/latest'
 let assets
 let output
 const conf = (uri) => workspace.getConfiguration('marpCitations', uri)
@@ -39,25 +41,20 @@ function readItems(doc) {
   if (!file || !fs.existsSync(file)) return []
   return readCached(file, (t) => parseItems(t, file))
 }
-// 原稿の csl: を優先し、なければ設定を使う。ファイル名だけなら、Zoteroに入れたスタイルも探す
-function stylePath(doc) {
-  const own = core.frontMatter(doc.getText()).data.csl
-  const s = String(own || conf(doc.uri).get('style') || 'ja-first').trim()
-  if (s === 'ja-first' || s === 'western-first') return path.join(assets, `chicago-author-date-ja-mixed-${s}.csl`)
-  const name = /\.csl$/i.test(s) ? s : `${s}.csl`
-  const root = workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath
-  const places = [baseDir(doc), root, path.join(os.homedir(), 'Zotero', 'styles')].filter(Boolean).map((d) => path.resolve(d, name))
-  const found = places.find((f) => fs.existsSync(f))
-  if (!found) throw new Error(`引用スタイル「${s}」が見つかりません`)
-  return found
-}
+// 原稿の csl: を優先し、なければ設定を使う
+const stylesDir = (doc) => (conf(doc.uri).get('zoteroStyles') || '').trim().replace(/^~(?=[\\/]|$)/, os.homedir()) || path.join(os.homedir(), 'Zotero', 'styles')
 function readStyle(doc) {
-  const file = stylePath(doc)
+  const spec = String(core.frontMatter(doc.getText()).data.csl || conf(doc.uri).get('style') || DEFAULT_STYLE).trim()
+  const { file, local } = core.locateStyle(spec, { dir: baseDir(doc), stylesDir: stylesDir(doc) })
+  if (!fs.existsSync(file)) {
+    throw new Error(local ? `引用スタイルのファイル ${file} がありません`
+      : `Zoteroに引用スタイル「${spec}」がありません。.csl ファイルをZoteroの「設定」→「引用」で追加してください（和欧混在スタイル集: ${STYLES_URL}）。探した場所: ${file}`)
+  }
   const xml = readCached(file, String)
   const info = core.styleInfo(xml)
   if (!info.valid) throw new Error(`${path.basename(file)} はCSLスタイルではありません`)
   if (info.dependent) throw new Error(`${path.basename(file)} は別のスタイルを参照するだけのスタイルなので使えません。参照先のスタイルを指定してください`)
-  return { xml, info }
+  return { xml, info, file, local }
 }
 
 const formatters = new WeakMap()
@@ -169,12 +166,13 @@ function check(doc) {
     const { src, cites, missing, entries, unparsed } = formatDoc(doc)
     unparsed.forEach((c) => add(new vscode.Range(doc.positionAt(c.index), doc.positionAt(c.index + c.raw.length)), '引用として読み取れません。HTMLのタグや注の記号は角括弧の外に置いてください', S.Error))
     const f = formatterFor(doc)
+    const { info } = readStyle(doc)
     const warned = new Set()
     for (const c of cites) {
       const range = new vscode.Range(doc.positionAt(c.index), doc.positionAt(c.index + c.raw.length))
       for (const { id } of c.items) {
         if (!f.has(id)) add(range, `${id} の文献データがありません（${notFound.get(id) ? 'Zoteroで見つかりません' : 'Zoteroを起動して「文献データをZoteroから取り直す」を実行してください'}）`, S.Error)
-        else if (!warned.has(id)) { warned.add(id); core.itemWarnings(f.item(id)).forEach((w) => add(range, `${id}: ${w}`, S.Warning)) }
+        else if (!warned.has(id)) { warned.add(id); core.itemWarnings(f.item(id), info).forEach((w) => add(range, `${id}: ${w}`, S.Warning)) }
       }
     }
     const inText = new Set(cites.flatMap((c) => c.items.map((i) => i.id)))
@@ -186,6 +184,22 @@ function check(doc) {
     }
   } catch (e) { add(cslLine(), `引用を整形できません: ${e.message}`, S.Error) }
   diagnostics.set(doc.uri, list)
+}
+// 使っているスタイルの場所と更新日を、ステータスバーに出す
+let status
+function showStyle() {
+  // プレビューを操作している間は activeTextEditor がないので、見えている原稿を使う
+  const doc = window.activeTextEditor ? window.activeTextEditor.document : window.visibleTextEditors.map((e) => e.document).find(isTarget)
+  if (!isTarget(doc)) { status.hide(); return }
+  try {
+    const { file, local, info } = readStyle(doc)
+    status.text = `$(book) ${path.basename(file, '.csl')}（${local ? '原稿側のファイル' : 'Zotero'}${info.updated ? `、${info.updated}版` : ''}）`
+    status.tooltip = `引用スタイル: ${file}`
+  } catch (e) {
+    status.text = '$(warning) 引用スタイルを使えません'
+    status.tooltip = e.message
+  }
+  status.show()
 }
 const timers = new Map()
 function schedule(doc, delay = 700) {
@@ -199,6 +213,7 @@ function schedule(doc, delay = 700) {
       if (added) refreshPreview()
     } catch (e) { log(`Zotero: ${e.message}`) }
     if (!doc.isClosed) check(doc)
+    showStyle()
   }, delay))
 }
 
@@ -229,7 +244,7 @@ async function measure(doc, groups) {
   } finally { clearTimeout(timer); panel.dispose() }
 }
 async function paginate(doc, entries) {
-  const groups = core.groupEntries(entries, titles(doc), readStyle(doc).info.numeric)
+  const groups = core.groupEntries(entries, titles(doc), readStyle(doc).info.split)
   let per = conf(doc.uri).get('itemsPerSlide')
   if (!per && groups.length) {
     try {
@@ -378,7 +393,10 @@ exports.activate = (ctx) => {
   assets = path.join(ctx.extensionPath, 'assets')
   output = window.createOutputChannel('Marp引用')
   diagnostics = vscode.languages.createDiagnosticCollection('marp-citations')
-  ctx.subscriptions.push(output, diagnostics,
+  status = window.createStatusBarItem('marpCitations.style', vscode.StatusBarAlignment.Right, 90)
+  status.name = 'Marp引用: 引用スタイル'
+  ctx.subscriptions.push(output, diagnostics, status,
+    window.onDidChangeActiveTextEditor(() => showStyle()),
     register('updateBibliography', '参考文献スライドを更新', updateBibliography),
     register('createCited', '書き出し用のマークダウンファイルを作成する', createCited),
     register('refreshReferences', '文献データをZoteroから取り直す', refreshReferences),

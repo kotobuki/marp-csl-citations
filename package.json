@@ -2,7 +2,7 @@
   "name": "marp-csl-citations",
   "displayName": "Marp CSL Citations",
   "description": "Marpのスライドで [@citekey] をCSLで整形してプレビューし、参考文献スライドを作る",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "csl-ja-mixed",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -66,9 +66,15 @@
       "properties": {
         "marpCitations.style": {
           "type": "string",
-          "default": "ja-first",
+          "default": "chicago-author-date-ja-mixed-ja-first",
           "scope": "resource",
-          "description": "原稿に csl: の指定がないときのスタイル。ja-first（和文が先）、western-first（欧文が先）、または .csl のファイル"
+          "description": "原稿に csl: の指定がないときのスタイル。Zoteroに入れたスタイルのファイル名、または ./ で始まる .csl のパス（原稿のフォルダーから）"
+        },
+        "marpCitations.zoteroStyles": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Zoteroのスタイルのフォルダー。空なら ~/Zotero/styles。Zoteroのデータの保存場所を変えているときに、その中の styles を指定する"
         },
         "marpCitations.references": {
           "type": "string",

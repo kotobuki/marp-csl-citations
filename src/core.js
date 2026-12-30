@@ -1,6 +1,7 @@
 'use strict'
 // 引用の解釈、整形、目録の生成。VS Codeに依存しない部分。
 const CSL = require('citeproc')
+const path = require('path')
 const yaml = require('js-yaml')
 
 const LABELS = {
@@ -140,22 +141,16 @@ function toMarkdown(html) {
 }
 
 const listSafe = (s) => s.replace(/^(\d+)([.)])(?=\s)/, '$1\\$2').replace(/^([#+>-])(?=\s)/, '\\$1')
-const isJa = (item) => /^ja(-|$)/.test(item.language || '')
+// CSL側の判定に合わせる。jpn はカナの著者の和文文献
+const isJa = (item) => /^(ja(-.*)?|jpn)$/.test(item.language || '')
 
-// 読み。CSLは annote で並べ替えるため、「その他」欄の Annote: がなければ name-kana: で補う
-function reading(item) {
-  if (item.annote) return item.annote
-  const get = (key) => [...String(item.note || '').matchAll(new RegExp(`^\\s*${key}\\s*:\\s*(.+?)\\s*$`, 'gim'))].map((m) => m[1])
-  const annote = get('annote')
-  if (annote.length) return annote[0]
-  return get('name-kana').map((n) => n.replace(/\s*[,，]\s*/g, ' ')).join('、')
-}
+// 「その他」欄の項目（name-kana など、和欧混在スタイル集が使うもの）
+const extra = (item, key) => String(item.note || '').match(new RegExp(`^${key}:[ \\t]*(\\S.*)$`, 'm'))?.[1].trim()
+const reading = (item) => item.annote || extra(item, 'name-kana')
 
 // Zoteroの初期設定に合わせ、ページのある記事ではURLを渡さない
 function prepare(item) {
   const it = JSON.parse(JSON.stringify(item))
-  const kana = isJa(it) && reading(it)
-  if (kana) it.annote = kana
   if (/^article-(journal|newspaper|magazine)$/.test(it.type) && it.page && it.URL) { delete it.URL; delete it.accessed }
   return it
 }
@@ -299,10 +294,10 @@ const slideMd = (title, entries) => `<!-- _class: bibliography ${AUTO_CLASS} -->
 // groups: [{ title, pages: [[md, ...], ...] }]
 const bibliographySlides = (groups) => groups.flatMap((g) => g.pages.map((p, n) => slideMd(heading(g.title, n, g.pages.length), p)))
 
-// 和文と欧文がまとまって並ぶときは見出しを分け、混ざるスタイルや番号順のスタイルでは1つにする
-function groupEntries(entries, titles, numeric = false) {
+// 和文と欧文をまとめて並べるスタイルでは見出しを分け、それ以外では1つにする
+function groupEntries(entries, titles, split = true) {
   const blocks = entries.filter((e, i) => i === 0 || e.ja !== entries[i - 1].ja).length
-  if (entries.length && (numeric || blocks > 2)) return [{ title: titles.all, entries: entries.map((e) => e.md) }]
+  if (entries.length && (!split || blocks > 2)) return [{ title: titles.all, entries: entries.map((e) => e.md) }]
   const groups = []
   entries.forEach((e, i) => {
     if (i === 0 || e.ja !== entries[i - 1].ja) groups.push({ title: e.ja ? titles.ja : titles.western, entries: [] })
@@ -311,12 +306,24 @@ function groupEntries(entries, titles, numeric = false) {
   return groups
 }
 
+const styleId = (xml) => xml.match(/<id>\s*([^<]*?)\s*<\/id>/)?.[1] || ''
 const styleInfo = (xml) => ({
-  numeric: /citation-format="(numeric|label)"/.test(xml),
+  id: styleId(xml),
+  updated: xml.match(/<updated>\s*(\d{4}-\d{2}-\d{2})/)?.[1],
+  split: /-ja-mixed-(ja|western)-first$/.test(styleId(xml)), // 和文と欧文を分けて並べる
+  latin: /\/apa-ja-mixed$/.test(styleId(xml)), // 和文もローマ字の読みで並べる
   note: /<style[^>]*\bclass="note"/.test(xml),
   dependent: /rel="independent-parent"/.test(xml),
   valid: /<style[\s>]/.test(xml) && (/<citation[\s>]/.test(xml) || /rel="independent-parent"/.test(xml)),
 })
+
+// csl: の指定からファイルを決める。名前だけならZotero、./ などで始まるパスなら原稿のフォルダーが基準
+function locateStyle(spec, { dir, stylesDir }) {
+  const name = /\.csl$/i.test(spec) ? spec : `${spec}.csl`
+  if (/^\.{1,2}[\\/]/.test(name) || path.isAbsolute(name)) return { file: path.resolve(dir || '.', name), local: true }
+  if (/[\\/]/.test(name)) throw new Error(`引用スタイル「${spec}」の書き方を読み取れません。原稿のフォルダーからの相対パスは ./ で始めてください`)
+  return { file: path.join(stylesDir, name), local: false }
+}
 
 // 整形済みの原稿の印。手直しされたかどうかを確かめられるように、内容の指紋も残す
 const digest = (s) => require('crypto').createHash('sha256').update(s.replace(/\r\n/g, '\n')).digest('hex').slice(0, 16)
@@ -370,13 +377,20 @@ function bibliographyState(src, entries) {
 }
 
 // 目録が黙って崩れる入力を知らせる
-function itemWarnings(item) {
+function itemWarnings(item, { split = false, latin = false } = {}) {
   const w = []
   const names = (item.author || item.editor || [])
   const first = names[0] && (names[0].family || names[0].literal || '')
-  if (!isJa(item) && JA.test(`${item.title || ''}${first || ''}`)) w.push('日本語の文献のようですが、「言語」欄が ja ではないため欧文の書式になります')
-  if (isJa(item) && /[\u3400-\u9fff]/.test((first || '').slice(0, 1)) && !reading(item)) w.push('読み（「その他」欄の Annote: または name-kana:）がないため、五十音順に並びません')
+  if (!isJa(item) && JA.test(`${item.title || ''}${first || ''}`)) w.push('日本語の文献のようですが、「言語」欄が ja か jpn ではないため、欧文の書式になります')
+  if (!isJa(item) || !first) return w
+  const kana = /^[\u30a0-\u30ff]/.test(first)
+  if (split && !kana && JA.test(first) && !reading(item)) w.push('「その他」欄に name-kana:（著者の読み）がないため、五十音順に並びません')
+  if (latin && !extra(item, 'name-latin') && !item['original-author']) w.push('「その他」欄に name-latin:（ローマ字の読み）がないため、アルファベット順に並ばず、欧文の後ろに入ります')
+  if ((split || latin) && kana && names[0].given && !/^[，,]/.test(names[0].given)) {
+    if (item.language !== 'jpn') w.push('カナの著者の姓と名がつながって出ます。「言語」欄を jpn にし、「その他」欄に name-kana: を加えてください')
+    else if (!extra(item, 'name-kana') && !(latin && extra(item, 'name-apa'))) w.push('「その他」欄に name-kana: がないため、カナの著者の姓と名がつながって出ます')
+  }
   return w
 }
 
-module.exports = { AUTO_CLASS, parseCluster, findCitations, sourceCitations, unparsedCitations, mask, frontMatter, isMarp, nociteKeys, citedKeys, toText, toMarkdown, createFormatter, resolveSource, styleInfo, stamp, generatedState, transformTokens, splitSlides, groupEntries, bibliographySlides, replaceBibliography, bibliographyState, itemWarnings }
+module.exports = { AUTO_CLASS, parseCluster, findCitations, sourceCitations, unparsedCitations, mask, frontMatter, isMarp, nociteKeys, citedKeys, toText, toMarkdown, createFormatter, resolveSource, styleInfo, locateStyle, stamp, generatedState, transformTokens, splitSlides, groupEntries, bibliographySlides, replaceBibliography, bibliographyState, itemWarnings }
