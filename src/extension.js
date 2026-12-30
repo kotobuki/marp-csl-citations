@@ -59,6 +59,7 @@ function readStyle(doc) {
 
 const formatters = new WeakMap()
 function formatterFor(doc) {
+  if (!core.needsStyle(doc.getText())) return core.PLAIN
   const items = readItems(doc)
   const style = readStyle(doc).xml
   const last = formatters.get(doc)
@@ -78,12 +79,12 @@ function documentFor(src) {
   return docs.includes(active) ? active : docs[0]
 }
 let lastPreviewError = ''
-function renderCitations(tokens, src) {
+function renderCitations(tokens, src, notes) {
   try {
-    if (!core.isMarp(src) || !src.includes('@') || core.generatedState(src)) return tokens
+    if (!core.isMarp(src) || (!notes && !src.includes('@')) || core.generatedState(src)) return tokens
     const doc = documentFor(src)
     if (!doc) return tokens
-    const result = core.transformTokens(tokens, formatterFor(doc), core.nociteKeys(src))
+    const result = core.transformTokens(tokens, formatterFor(doc), core.nociteKeys(src), notes)
     lastPreviewError = ''
     return result
   } catch (e) {
@@ -101,8 +102,11 @@ function extendMarkdownIt(md) {
   const outer = function (src, env) {
     depth++
     try {
-      const tokens = inner.call(this, src, env)
-      return depth === 1 ? renderCitations(tokens, src) : tokens
+      const parse = (s, e) => inner.call(this, s, e)
+      if (depth > 1 || core.generatedState(src)) return parse(src, env)
+      let parsed
+      try { parsed = core.parsePreview(parse, src, env) } catch (e) { log(`プレビュー: ${e.stack}`); parsed = { tokens: parse(src, env) } }
+      return renderCitations(parsed.tokens, src, parsed.notes)
     } finally { depth-- }
   }
   Object.defineProperty(md, 'parse', { configurable: true, enumerable: true, get: () => outer, set: (f) => { inner = f } })
@@ -162,11 +166,14 @@ function check(doc) {
   const S = vscode.DiagnosticSeverity
   const cslLine = () => { const m = doc.getText().match(/^csl:.*$/m); return m ? new vscode.Range(doc.positionAt(m.index), doc.positionAt(m.index + m[0].length)) : new vscode.Range(0, 0, 0, 3) }
   try {
-    if (readStyle(doc).info.note) add(cslLine(), '脚注方式のスタイルです。注の文章が本文の中にそのまま入ります。著者年方式か番号方式のスタイルを使ってください', S.Warning)
     const { src, cites, missing, entries, unparsed } = formatDoc(doc)
     unparsed.forEach((c) => add(new vscode.Range(doc.positionAt(c.index), doc.positionAt(c.index + c.raw.length)), '引用として読み取れません。HTMLのタグや注の記号は角括弧の外に置いてください', S.Error))
     const f = formatterFor(doc)
-    const { info } = readStyle(doc)
+    const info = cites.length ? readStyle(doc).info : {}
+    if (info.note || core.hasNotes(src)) {
+      core.noteWarnings(src, f, core.nociteKeys(src)).forEach((w) => add(new vscode.Range(doc.positionAt(w.start), doc.positionAt(w.end)), w.message, S.Warning))
+      if (info.note && !/<!--\s*_class:[^>]*\bbibliography\b/.test(src)) add(cslLine(), '注には短縮形だけが出ます。「参考文献スライドを更新」を実行して、完全な書誌を目録に載せてください', S.Warning)
+    }
     const warned = new Set()
     for (const c of cites) {
       const range = new vscode.Range(doc.positionAt(c.index), doc.positionAt(c.index + c.raw.length))

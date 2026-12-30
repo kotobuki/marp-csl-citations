@@ -3,6 +3,7 @@
 const CSL = require('citeproc')
 const path = require('path')
 const yaml = require('js-yaml')
+const { hasNotes, parseDefinitions, resolveNotes, transformNotes, noteWarnings } = require('./notes')
 
 const LABELS = {
   'p.': 'page', 'pp.': 'page', 'ch.': 'chapter', 'chap.': 'chapter', 'subch.': 'chapter', 'sec.': 'section', 'subsec.': 'section', 'Sec.': 'section',
@@ -11,7 +12,7 @@ const LABELS = {
 }
 const AUTO_CLASS = 'citations-auto'
 const CITE = /\[([^[\]]*@[^[\]]*)\](?![(:])/g
-const JA = /[\u3040-\u30ff\u3400-\u9fff]/
+const JA = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef\u2014\u2015\u2026\u201c\u201d]/
 
 function parseLocator(rest) {
   let s = rest.trim()
@@ -43,7 +44,8 @@ function parseCluster(body) {
     if (!m) return null
     if (m[1] && /[A-Za-z0-9]$/.test(m[1])) return null // メールアドレスなど
     const item = { id: m[3] || m[4], ...parseLocator(m[5] || '') }
-    if (m[6] && m[6].trim()) item.suffix = m[6]
+    // 日本語が続くときは、キーの終わりを示すスペースを出力しない
+    if (m[6] && m[6].trim()) item.suffix = JA.test(m[6].trim()[0]) ? m[6].trim() : m[6]
     if (m[2]) item['suppress-author'] = true
     const prefix = m[1].trim()
     if (prefix) item.prefix = JA.test(prefix.slice(-1)) ? prefix : `${prefix} `
@@ -162,7 +164,23 @@ function createFormatter({ items, style, locales }) {
     retrieveLocale: (lang) => (/^ja/.test(lang) ? locales.ja : locales.en),
   }
   let memo = {}
+  const { note } = styleInfo(style)
+  // 注方式では、すべての注を2回目以降の短縮形にする。完全な書誌は目録にある。
+  // 先に全文献を引用したことにし、「同上」にならないように、注の間に別の文献をはさむ
+  const SPACER = '\u0000'
+  const shortNotes = (clusters) => {
+    const keys = [...new Set(clusters.map((c) => JSON.stringify(c)))]
+    if (!keys.length) return []
+    const sysNotes = { ...sys, retrieveItem: (id) => (id === SPACER ? { id, type: 'book', title: SPACER } : sys.retrieveItem(id)) }
+    const engine = new CSL.Engine(sysNotes, style)
+    const list = [...new Set(clusters.flat().map((i) => i.id))].map((id, i) => [`p${i}`, [{ id }]])
+    keys.forEach((k, i) => list.push([`s${i}`, [{ id: SPACER }]], [`n${i}`, JSON.parse(k)]))
+    engine.updateItems([...new Set(list.flatMap(([, c]) => c.map((i) => i.id)))])
+    const res = new Map(engine.rebuildProcessorState(list.map(([citationID, citationItems], i) => ({ citationID, citationItems, properties: { noteIndex: i + 1 } })), 'html').map(([id, , t]) => [id, t]))
+    return clusters.map((c) => res.get(`n${keys.indexOf(JSON.stringify(c))}`))
+  }
   const api = {
+    note,
     has: (id) => byId.has(id),
     item: (id) => byId.get(id),
     // clusters: 文書順の引用。extra: 目録だけに載せるキー
@@ -190,6 +208,11 @@ function createFormatter({ items, style, locales }) {
         const id = bib[0].entry_ids[n][0]
         return { id, ja: isJa(byId.get(id)), md: listSafe(toMarkdown(html)) }
       }) : []
+      if (note) {
+        const short = shortNotes(clusters.filter((_, i) => ok[i]))
+        let k = 0
+        return { texts: clusters.map((_, i) => (ok[i] ? short[k++] : undefined)), missing: [...missing], entries }
+      }
       return { texts: clusters.map((_, i) => res.get(`c${i}`)), missing: [...missing], entries }
     },
   }
@@ -198,6 +221,7 @@ function createFormatter({ items, style, locales }) {
 
 // 整形済みの原稿を作る
 function resolveSource(src, formatter) {
+  if (formatter.note || hasNotes(src)) return resolveNotes(src, formatter, nociteKeys(src))
   const cites = sourceCitations(src)
   const { texts, missing } = formatter.format(cites.map((c) => c.items), nociteKeys(src))
   let out = ''
@@ -213,7 +237,8 @@ function resolveSource(src, formatter) {
 }
 
 // Marpのトークンに含まれる引用を整形する
-function transformTokens(tokens, formatter, nocite = []) {
+function transformTokens(tokens, formatter, nocite = [], notes) {
+  if (formatter.note || notes) return transformNotes(tokens, formatter, nocite, notes)
   const slots = []
   const visit = (list) => list.forEach((t) => {
     if (t.type === 'text' || t.type === 'html_block') {
@@ -262,6 +287,17 @@ function transformTokens(tokens, formatter, nocite = []) {
   apply(tokens)
   return tokens
 }
+
+// プレビュー用。parse(src, env) はMarpの解析。説明の解析を先に済ませ、最後に原稿を解析する
+function parsePreview(parse, src, env = {}) {
+  if (!isMarp(src) || !hasNotes(src)) return { tokens: parse(src, env) }
+  const defs = parseDefinitions(src, parse)
+  const tokens = parse(src, env)
+  return { tokens, notes: { defs, references: env.references } }
+}
+// 引用のない原稿の注は、スタイルや文献データがなくても整形できる
+const PLAIN = { note: false, format: () => ({ texts: [], missing: [], entries: [] }), has: () => false }
+const needsStyle = (src) => mask(src).includes('@') || nociteKeys(src).length > 0
 
 // 原稿を「---」で区切ったスライドに分ける
 function splitSlides(src) {
@@ -393,4 +429,4 @@ function itemWarnings(item, { split = false, latin = false } = {}) {
   return w
 }
 
-module.exports = { AUTO_CLASS, parseCluster, findCitations, sourceCitations, unparsedCitations, mask, frontMatter, isMarp, nociteKeys, citedKeys, toText, toMarkdown, createFormatter, resolveSource, styleInfo, locateStyle, stamp, generatedState, transformTokens, splitSlides, groupEntries, bibliographySlides, replaceBibliography, bibliographyState, itemWarnings }
+module.exports = { AUTO_CLASS, parseCluster, findCitations, sourceCitations, unparsedCitations, mask, frontMatter, isMarp, nociteKeys, citedKeys, noteWarnings, hasNotes, parsePreview, PLAIN, needsStyle, toText, toMarkdown, createFormatter, resolveSource, styleInfo, locateStyle, stamp, generatedState, transformTokens, splitSlides, groupEntries, bibliographySlides, replaceBibliography, bibliographyState, itemWarnings }

@@ -2,7 +2,7 @@
   "name": "marp-csl-citations",
   "displayName": "Marp CSL Citations",
   "description": "Marpのスライドで [@citekey] をCSLで整形してプレビューし、参考文献スライドを作る",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "csl-ja-mixed",
   "private": true,
   "license": "AGPL-3.0-or-later",
