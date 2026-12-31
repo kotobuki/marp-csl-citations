@@ -78,12 +78,12 @@ test('スタイルの場所', () => {
 test('入力の注意', () => {
   const w = (style, item) => core.itemWarnings({ title: '架空', ...item }, info(style)).length
   const kanji = { language: 'ja', author: [{ family: '青木', given: '花子' }] }; const kana = { language: 'jpn', author: [{ family: 'アルバ', given: 'マリア' }] }
-  assert.equal(w(CH, kanji), 1); assert.equal(w(CH, { ...kanji, note: 'name-kana: あおき はなこ' }), 0)
-  assert.equal(w(APA, kanji), 1); assert.equal(w(APA, { ...kanji, note: 'name-kana: あおき はなこ' }), 1); assert.equal(w(APA, { ...kanji, note: 'name-latin: Aoki, Hanako' }), 0)
+  assert.equal(w(CH, kanji), 1); assert.equal(w(CH, { ...kanji, note: 'name-kana: あおき || はなこ' }), 0)
+  assert.equal(w(APA, kanji), 1); assert.equal(w(APA, { ...kanji, note: 'name-kana: あおき || はなこ' }), 1); assert.equal(w(APA, { ...kanji, note: 'name-latin: Aoki || Hanako' }), 0)
   assert.equal(w('ieee', kanji), 0)
-  assert.equal(w(CH, kana), 1); assert.equal(w(CH, { ...kana, note: 'name-kana: アルバ，マリア' }), 0); assert.equal(w(CH, { ...kana, language: 'ja' }), 1)
+  assert.equal(w(CH, kana), 1); assert.equal(w(CH, { ...kana, note: 'name-kana: アルバ || マリア' }), 0); assert.equal(w(CH, { ...kana, language: 'ja' }), 1)
   assert.equal(w(CH, { ...kana, language: 'ja', author: [{ family: 'アルバ', given: '，マリア' }] }), 0)
-  assert.equal(w(APA, { ...kana, note: 'name-apa: アルバ, M.', 'original-author': [{ family: 'Alba' }] }), 0)
+  assert.equal(w(APA, { ...kana, note: 'name-apa: アルバ || M.', 'original-author': [{ family: 'Alba' }] }), 0)
   for (const l of ['日本語', '', 'jpn-JP']) assert.equal(w(CH, { ...kanji, language: l }), 1)
   for (const i of items) for (const s of [CH, WE, APA]) if (/^(alba|aoki|yamada|doe|roe)/.test(i.id)) assert.deepEqual(core.itemWarnings(i, info(s)), [])
 })

@@ -37,7 +37,7 @@
     <category field="social_science"/>
     <category field="sociology"/>
     <summary>Zotero公式の APA Style 7th edition に和文書式を加えた非公式の改変版。和文の書式は、日本認知科学会『認知科学』の文献引用スタイル（2021版）にできるだけ準拠しているが、同学会が作成・承認したものではない。漢字やカナの姓と名の間の半角スペースが自動では入らないなど、制約がある。言語欄で和欧を切り替える（CSL-M の複数レイアウトを使用）。</summary>
-    <updated>2026-12-30T06:00:00+00:00</updated>
+    <updated>2026-12-31T00:00:00+00:00</updated>
     <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
   </info>
   <locale xml:lang="ja">
@@ -2292,18 +2292,26 @@
       </choose>
     </group>
   </macro>
-  <!-- 目録の著者名。「その他」欄に name-apa があれば、入力のまま出力する。
+  <!-- name-apa の「姓 || 名」を、カナの著者（言語欄が jpn）では「アルバ, M.」、それ以外では「山田 太郎」とつなぐ。
+       「||」のない値は、入力のまま出力する -->
+  <macro name="ja-apa-name">
+    <choose>
+      <if locale="jpn"><names variable="name-apa"><name delimiter=", " delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names></if>
+      <else><names variable="name-apa"><name delimiter=" " delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names></else>
+    </choose>
+  </macro>
+  <!-- 目録の著者名。「その他」欄に name-apa があれば、それを出力する。
        カナの著者を「アルバ, M.」としたり、漢字の姓名の間にスペースを入れたりするときに使う。
        name-apa がなければ、カナの著者（言語欄が jpn）は name-kana を出力する -->
   <macro name="ja-apa-author">
     <choose>
-      <if match="all" variable="name-apa author"><text variable="name-apa"/></if>
+      <if match="all" variable="name-apa author"><text macro="ja-apa-name"/></if>
       <else-if match="all" variable="name-apa editor">
-        <group><text variable="name-apa"/><text macro="ja-apa-editor-role"/></group>
+        <group><text macro="ja-apa-name"/><text macro="ja-apa-editor-role"/></group>
       </else-if>
-      <else-if locale="jpn" match="all" variable="name-kana author"><text variable="name-kana"/></else-if>
+      <else-if locale="jpn" match="all" variable="name-kana author"><names variable="name-kana"><name delimiter="，" delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names></else-if>
       <else-if locale="jpn" match="all" variable="name-kana editor">
-        <group><text variable="name-kana"/><text macro="ja-apa-editor-role"/></group>
+        <group><names variable="name-kana"><name delimiter="，" delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names><text macro="ja-apa-editor-role"/></group>
       </else-if>
       <else-if variable="author">
         <names variable="author"><name delimiter="・" delimiter-precedes-last="never" initialize="false"/></names>
@@ -2574,10 +2582,10 @@
     </group>
   </macro>
   <!-- 並べ替え：和文と欧文を分けず、アルファベット順に並べる。
-       和文は「その他」欄の「name-latin: Aoki, Hanako」、なければ原著者名を使う。どちらもなければ欧文の後に並ぶ -->
+       和文は「その他」欄の「name-latin: Aoki || Hanako」、なければ原著者名を使う。どちらもなければ欧文の後に並ぶ -->
   <macro name="ja-apa-sort">
     <choose>
-      <if variable="name-latin"><text variable="name-latin"/></if>
+      <if variable="name-latin"><names variable="name-latin"><name delimiter=", " delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names></if>
       <else-if locale="ja jpn" match="all" variable="original-author">
         <names variable="original-author"><name and="symbol" delimiter=", " name-as-sort-order="all" sort-separator=", "/></names>
       </else-if>

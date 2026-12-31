@@ -34,7 +34,7 @@
     <category field="sociology"/>
     <category field="theology"/>
     <summary>Zotero公式の Chicago 18th notes and bibliography に和文書式を加えた非公式の改変版。言語欄で和欧を切り替える（CSL-M の複数レイアウトを使用）。ページ範囲は省略せず、雑誌論文の Section 欄と Genre は出力しない。</summary>
-    <updated>2026-12-30T06:00:00+00:00</updated>
+    <updated>2026-12-31T00:00:00+00:00</updated>
     <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
   </info>
   <locale xml:lang="ja">
@@ -5981,13 +5981,14 @@
       </choose>
     </group>
   </macro>
-  <!-- カナの著者（言語欄が jpn）は、「その他（Extra）」欄の「name-kana: アルバ，マリア」をそのまま出力する。
-       引用エンジンが、カナの姓と名を区切りなしでつなぐため。従来の、名の欄に「，マリア」と入れる方法（言語欄は ja）も使える -->
+  <!-- カナの著者（言語欄が jpn）は、「その他（Extra）」欄の「name-kana: アルバ || マリア」から「アルバ，マリア」と出力する。
+       引用エンジンが、カナの姓と名を区切りなしでつなぐため。names で受けると、値が「|」で分けられ、delimiter でつながる
+       （団体名の階層を分ける機能の転用）。以前の「アルバ，マリア」は、分けられずにそのまま出る。従来の、名の欄に「，マリア」と入れる方法（言語欄は ja）も使える -->
   <macro name="ja-author">
     <choose>
-      <if locale="jpn" match="all" variable="name-kana author"><text variable="name-kana"/></if>
+      <if locale="jpn" match="all" variable="name-kana author"><names variable="name-kana"><name delimiter="，" delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names></if>
       <else-if locale="jpn" match="all" variable="name-kana editor">
-        <group><text variable="name-kana"/><text macro="ja-editor-role"/></group>
+        <group><names variable="name-kana"><name delimiter="，" delimiter-precedes-last="always" et-al-min="100" et-al-use-first="99"/></names><text macro="ja-editor-role"/></group>
       </else-if>
       <else>
         <names variable="author">
